@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>LAFVIN 4WD — Control</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; padding: 10px; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  h2 { margin: 2px 0; font-size: 1.1rem; color: #38bdf8; }
+  .card { width: 100%; max-width: 440px; background: #1e293b; border-radius: 12px; padding: 10px; box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+  .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  button { border: none; border-radius: 8px; padding: 11px; font-weight: 700; font-size: .9rem; cursor: pointer; color: #fff; }
+  button:disabled { opacity: .45; }
+  .btn-blue { background: #0284c7; flex: 1; }
+  .btn-red { background: #dc2626; }
+  .btn-green { background: #16a34a; flex: 1; }
+  .status { font-size: .82rem; margin-top: 6px; color: #94a3b8; }
+  .status span { font-weight: bold; color: #f87171; }
+  .status.ok span { color: #4ade80; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; margin-top: 8px; }
+  .box { background: #0f172a; padding: 7px 4px; border-radius: 8px; font-size: .75rem; color: #94a3b8; border: 1px solid transparent; }
+  .box strong { display: block; font-size: .95rem; color: #38bdf8; margin-top: 2px; }
+  .box.alerta { border-color: #ef4444; } .box.alerta strong { color: #f87171; }
+  .bar { height: 6px; background: #0f172a; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: #38bdf8; transition: width .3s, background .3s; }
+  .input-group { display: flex; flex-direction: column; flex: 1; font-size: .72rem; color: #94a3b8; gap: 3px; }
+  input { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: .95rem; text-align: center; }
+  canvas { width: 100%; height: auto; background: #090d16; border-radius: 8px; border: 1px solid #334155; margin-top: 8px; display: block; }
+  .leyenda { font-size: .7rem; color: #94a3b8; margin-top: 6px; display: flex; gap: 12px; justify-content: center; }
+  .leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #joy { width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(#0f172a 60%, #1e293b); border: 2px solid #334155; position: relative; margin: 8px auto; touch-action: none; }
+  #joy.off { opacity: .35; pointer-events: none; }
+  #knob { position: absolute; width: 76px; height: 76px; left: 62px; top: 62px; border-radius: 50%; background: #0284c7; box-shadow: 0 4px 12px rgba(0,0,0,.5); pointer-events: none; }
+  .joyinfo { text-align: center; font-size: .75rem; color: #94a3b8; }
+  #msg { font-size: .8rem; color: #fbbf24; margin-top: 6px; min-height: 1em; text-align: center; }
+</style>
+</head>
+<body>
+
+<h2>LAFVIN 4WD — Control y sensores</h2>
+
+<div class="card">
+  <div class="row">
+    <button class="btn-blue" id="btnConnect">Conectar JDY-16</button>
+    <button class="btn-red" id="btnDisconnect" disabled>Salir</button>
+  </div>
+  <div class="status" id="statusBox">Estado: <span>Desconectado</span></div>
+
+  <div class="grid">
+    <div class="box" id="bxTemp">Temperatura<strong id="valTemp">-- °C</strong></div>
+    <div class="box" id="bxHum">Humedad<strong id="valHum">-- %</strong></div>
+    <div class="box" id="bxRuido">Ruido<strong id="valRuido">--</strong></div>
+    <div class="box" id="bxAgua">Nivel de agua<strong id="valAgua">--</strong></div>
+    <div class="box" id="bxDist">Distancia<strong id="valDist">-- cm</strong></div>
+    <div class="box">Modo<strong id="valModo">Manual</strong></div>
+  </div>
+  <div class="bar" title="Nivel de agua"><div id="barAgua"></div></div>
+</div>
+
+<div class="card">
+  <div class="joyinfo" id="joyInfo">Joystick: x 0 · y 0</div>
+  <div id="joy"><div id="knob"></div></div>
+</div>
+
+<div class="card">
+  <div class="row" style="align-items:flex-end;">
+    <div class="input-group"><span>Ancho de la habitación (cm)</span><input type="number" id="inpAncho" value="150" min="40" /></div>
+    <div class="input-group"><span>Largo (cm)</span><input type="number" id="inpLargo" value="200" min="40" /></div>
+  </div>
+  <div class="row" style="margin-top:8px;">
+    <button class="btn-green" id="btnBarrer">Iniciar barrido</button>
+    <button class="btn-red" id="btnStop">STOP</button>
+  </div>
+  <div id="msg">Coloca el carrito en una esquina, mirando a lo largo del “largo”.</div>
+  <canvas id="mapa"></canvas>
+  <div class="leyenda">
+    <span><i style="background:#16a34a"></i>Recorrido</span>
+    <span><i style="background:#dc2626"></i>Obstáculo</span>
+    <span><i style="background:#38bdf8"></i>Carrito</span>
+  </div>
+</div>
+
+<script>
+const SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb";
+const CHAR_UUID    = "0000ffe1-0000-1000-8000-00805f9b34fb";
+const CELDA_CM = 25, MAX_C = 16;      // deben coincidir con el Arduino
+const AGUA_UMBRAL = 450;              // por encima de esto se considera "AGUA"
+
+const $ = id => document.getElementById(id);
+let bleDevice = null, bleChar = null, rxBuffer = "";
+let modoBarrido = false, ackTimer = null;
+
+/* ---------- BLUETOOTH ---------- */
+const enc = new TextEncoder(), dec = new TextDecoder();
+let cola = Promise.resolve(), pendientes = 0;
+
+async function escribir(txt) {
+  const data = enc.encode(txt);
+  try { await bleChar.writeValueWithoutResponse(data); }
+  catch (e) { try { await bleChar.writeValue(data); } catch (_) {} }
+}
+// critico=true -> siempre se envía (STOP, barrido); si no, se descarta si hay cola
+function enviar(txt, critico = false) {
+  if (!bleChar) return;
+  if (!critico && pendientes > 0) return;
+  pendientes++;
+  cola = cola.then(() => escribir(txt)).finally(() => pendientes--);
+}
+
+$("btnConnect").addEventListener("click", async () => {
+  try {
+    bleDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [SERVICE_UUID]
+    });
+    bleDevice.addEventListener("gattserverdisconnected", () => {
+      bleChar = null;
+      $("statusBox").className = "status";
+      $("statusBox").innerHTML = "Estado: <span>Desconectado</span>";
+      $("btnConnect").disabled = false; $("btnDisconnect").disabled = true;
+      terminarBarridoUI();
+    });
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    bleChar = await service.getCharacteristic(CHAR_UUID);
+    await bleChar.startNotifications();
+    bleChar.addEventListener("characteristicvaluechanged", recibirDatos);
+    $("statusBox").className = "status ok";
+    $("statusBox").innerHTML = `Estado: <span>Conectado (${bleDevice.name || "JDY-16"})</span>`;
+    $("btnConnect").disabled = true; $("btnDisconnect").disabled = false;
+  } catch (err) {
+    if (!navigator.bluetooth) alert("Este navegador no soporta Web Bluetooth. Usa Chrome en Android (o Bluefy en iPhone).");
+    else if (err.name !== "NotFoundError") alert("Error BLE: " + err.message);
+  }
+});
+$("btnDisconnect").addEventListener("click", () => {
+  enviar("Q\n", true);
+  if (bleDevice && bleDevice.gatt.connected) bleDevice.gatt.disconnect();
+});
+
+/* ---------- DATOS DEL CARRITO ---------- */
+function recibirDatos(ev) {
+  rxBuffer += dec.decode(ev.target.value);
+  const lineas = rxBuffer.split("\n");
+  rxBuffer = lineas.pop();
+  lineas.forEach(l => procesar(l.trim().split(",")));
+}
+
+function procesar(p) {
+  const n = i => parseInt(p[i]) || 0;
+  switch (p[0]) {
+    case "M": setDist(n(1)); break;
+    case "A": {
+      const t = n(1), h = n(2), ruido = n(3) === 1, agua = n(4);
+      $("valTemp").textContent = t + " °C";
+      $("valHum").textContent = h + " %";
+      $("bxTemp").classList.toggle("alerta", t >= 35);
+      $("valRuido").textContent = ruido ? "RUIDO" : "Silencio";
+      $("bxRuido").classList.toggle("alerta", ruido);
+      const hayAgua = agua > AGUA_UMBRAL;
+      const estado = hayAgua ? "AGUA" : (agua > 150 ? "Húmedo" : "Seco");
+      $("valAgua").textContent = `${estado} (${agua})`;
+      $("bxAgua").classList.toggle("alerta", hayAgua);
+      $("barAgua").style.width = Math.min(100, agua / 1023 * 100) + "%";
+      $("barAgua").style.background = hayAgua ? "#ef4444" : "#38bdf8";
+      break;
+    }
+    case "ACK": clearTimeout(ackTimer); $("msg").textContent = "Comando recibido, el carrito está empezando…"; break;
+    case "ERR": clearTimeout(ackTimer); terminarBarridoUI(); $("msg").textContent = "El carrito rechazó el comando (" + (p[1] || "") + ")."; break;
+    case "D": $("msg").textContent = `Revisando celda (${n(1)}, ${n(2)}): objeto a ${n(3)} cm → ` + (n(3) < 35 ? "ocupada" : "libre"); break;
+    case "G": gw = Math.max(1, n(1)); gl = Math.max(1, n(2)); dibujarMapa(); break;
+    case "P": robot = { x: n(1), y: n(2) }; visitadas.add(n(1) + "," + n(2)); setDist(n(3)); dibujarMapa(); break;
+    case "O": obst.add(n(1) + "," + n(2)); dibujarMapa(); break;
+    case "FIN":
+      terminarBarridoUI();
+      $("msg").textContent = n(1) <= 1
+        ? "No pudo avanzar: todas las celdas vecinas se ven ocupadas. Despeja el frente (más de 35 cm) y prueba de nuevo."
+        : n(3) === 1
+        ? `¡Barrido completo! ${n(1)} celdas recorridas, ${n(2)} con obstáculos.`
+        : `Barrido interrumpido: el carrito quedó atascado (${n(1)} celdas recorridas).`;
+      break;
+    case "STOP": terminarBarridoUI(); $("msg").textContent = "Barrido detenido."; break;
+  }
+}
+
+function setDist(d) {
+  $("valDist").textContent = (d >= 400 ? ">400" : d) + " cm";
+  $("bxDist").classList.toggle("alerta", d < 20);
+}
+
+/* ---------- MAPA ---------- */
+let gw = 6, gl = 8, visitadas = new Set(), obst = new Set(), robot = null;
+const canvas = $("mapa"), ctx = canvas.getContext("2d");
+
+function dibujarMapa() {
+  const cell = Math.max(8, Math.floor(Math.min(360 / gw, 440 / gl)));
+  canvas.width = cell * gw + 2; canvas.height = cell * gl + 2;
+  ctx.fillStyle = "#090d16"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < gl; y++) for (let x = 0; x < gw; x++) {
+    const k = x + "," + y, px = x * cell + 1, py = (gl - 1 - y) * cell + 1;
+    ctx.fillStyle = obst.has(k) ? "#dc2626" : visitadas.has(k) ? "#16a34a" : "#0f1b2d";
+    ctx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+  }
+  if (robot) {
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(robot.x * cell + 1 + cell / 2, (gl - 1 - robot.y) * cell + 1 + cell / 2, cell * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+dibujarMapa();
+
+/* ---------- BARRIDO ---------- */
+function terminarBarridoUI() {
+  modoBarrido = false;
+  $("valModo").textContent = "Manual";
+  $("joy").classList.remove("off");
+  $("btnBarrer").disabled = false;
+}
+
+$("btnBarrer").addEventListener("click", () => {
+  if (!bleChar) { alert("Primero conecta el carrito."); return; }
+  const ancho = Math.max(40, parseInt($("inpAncho").value) || 150);
+  const largo = Math.max(40, parseInt($("inpLargo").value) || 200);
+  gw = Math.min(MAX_C, Math.max(1, Math.floor(ancho / CELDA_CM)));
+  gl = Math.min(MAX_C, Math.max(1, Math.floor(largo / CELDA_CM)));
+  visitadas = new Set(["0,0"]); obst = new Set(); robot = { x: 0, y: 0 };
+  dibujarMapa();
+  modoBarrido = true;
+  $("valModo").textContent = "Barrido";
+  $("joy").classList.add("off");
+  $("btnBarrer").disabled = true;
+  $("msg").textContent = `Barriendo ${gw} × ${gl} celdas de ${CELDA_CM} cm…`;
+  enviar(`S,${ancho},${largo}\n`, true);
+  clearTimeout(ackTimer);
+  ackTimer = setTimeout(() => {
+    terminarBarridoUI();
+    $("msg").textContent = "El carrito no respondió al comando. Revisa que tenga cargado el .ino nuevo.";
+  }, 2500);
+});
+
+$("btnStop").addEventListener("click", () => {
+  enviar("Q\n", true); enviar("Q\n", true);
+  if (modoBarrido) { terminarBarridoUI(); $("msg").textContent = "Detenido."; }
+});
+
+/* ---------- JOYSTICK VIRTUAL ---------- */
+const joy = $("joy"), knob = $("knob");
+let joyX = 0, joyY = 0, joyActivo = false, joyTimer = null;
+
+function moverKnob(e) {
+  const r = joy.getBoundingClientRect();
+  const max = (r.width - knob.offsetWidth) / 2;
+  let dx = e.clientX - (r.left + r.width / 2);
+  let dy = e.clientY - (r.top + r.height / 2);
+  const d = Math.hypot(dx, dy);
+  if (d > max) { dx *= max / d; dy *= max / d; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyX = Math.round(dx / max * 100);
+  joyY = Math.round(-dy / max * 100);
+  $("joyInfo").textContent = `Joystick: x ${joyX} · y ${joyY}`;
+}
+
+function soltarJoy() {
+  if (!joyActivo) return;
+  joyActivo = false;
+  clearInterval(joyTimer);
+  knob.style.transform = "translate(0,0)";
+  joyX = joyY = 0;
+  $("joyInfo").textContent = "Joystick: x 0 · y 0";
+  enviar("J,0,0\n", true); enviar("J,0,0\n", true);
+}
+
+joy.addEventListener("pointerdown", e => {
+  if (modoBarrido) return;
+  joyActivo = true;
+  joy.setPointerCapture(e.pointerId);
+  moverKnob(e);
+  joyTimer = setInterval(() => enviar(`J,${joyX},${joyY}\n`), 80);
+});
+joy.addEventListener("pointermove", e => { if (joyActivo) moverKnob(e); });
+["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => joy.addEventListener(ev, soltarJoy));
+document.addEventListener("visibilitychange", () => { if (document.hidden) soltarJoy(); });
+</script>
+</body>
+</html>
